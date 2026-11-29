@@ -1,4 +1,4 @@
-﻿# 构建与检查
+# 构建与检查
 
 使用 Windows 11 x64、Visual Studio C++ x64 Build Tools 和 Windows SDK（本次构建使用 10.0.26100.0）。在项目目录运行构建脚本。
 
@@ -11,4 +11,4 @@
     cl /nologo /std:c++17 /EHsc /utf-8 model_test.cpp /Fe:model_test.exe
     model_test.exe
 
-本次已验证 C++ 编译、Game Bar 扩展声明、MSIX 包内文件完整性、七种形状、普通与大招双标、FOV 上限、小数角度、独立微调和 1.1 方案读取。最后交付的版本在 CodexSandboxOffline 账户中构建。Game Bar 固定后的画面及当前游戏版本内的实际落点待交互验证。
+本次已验证 C++ 编译、Game Bar 扩展声明、MSIX 包内文件完整性、七种形状、固定窗口移动与尺寸恢复判断、乌鲁鲁橙环的分辨率与 FOV 换算、普通与大招双标、FOV 上限、小数角度、独立微调和 1.1 方案读取。最后交付的版本在 CodexSandboxOffline 账户中构建。Game Bar 固定后的画面及当前游戏版本内的实际落点待交互验证。

@@ -396,10 +396,11 @@ private:
         gameBox.Header(box_value(wolf ? L"游戏 FOV（普通）" : L"游戏 FOV"));
         AutomationProperties::SetName(gameBox,wolf ? L"游戏 FOV（普通）" : L"游戏 FOV");
         yBox.Header(box_value(wolf ? L"原工具纵向偏移（像素）" :
-                              current.fovPreset == 2 ? L"标定纵向偏移（像素）" : L"垂直偏移（像素）"));
+                              (current.fovPreset == 2 || current.fovPreset == 3) ? L"标定纵向偏移（像素）" : L"垂直偏移（像素）"));
         fovHelp.Text(wolf
             ? L"填写游戏 FOV 后采用《公式流炸撤离焚诀》的红狼 88 米公式。留空使用原工具点位。修改原工具纵向偏移可给公式点位添加微调。非 16:9 需手动微调。"
-            : L"标定 FOV 预填 90°，可按实测修改。填入游戏 FOV 后按相同画幅和瞄准状态换算。");
+            : current.fovPreset == 3 ? L"左键腰射。地图标点距离 250 米时，将橙环中心对准标点。视频以体力条中线为参照。按自己的画幅和 HUD 微调，可另存为命名方案。"
+            : L"标定 FOV 暂按 90° 估计，原工具未记录此值，可按实测修改。填入游戏 FOV 后按相同画幅和瞄准状态换算。");
         referenceBox.Visibility(wolf ? X::Visibility::Collapsed : X::Visibility::Visible);
         C::Grid::SetColumn(gameBox,wolf ? 0 : 1);
         C::Grid::SetColumnSpan(gameBox,wolf ? 2 : 1);

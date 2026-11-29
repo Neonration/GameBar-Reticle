@@ -5,13 +5,27 @@
 #include <cstdint>
 #include <vector>
 
+// Use host coordinates only to detect a move. Game Bar handles centering on its display.
+struct HostPlacement {
+    float x, y, width, height;
+    int screenWidth, screenHeight;
+    double scale;
+
+    bool movedFrom(HostPlacement const& previous) const {
+        return width > 0 && height > 0 && screenWidth > 0 && screenHeight > 0 &&
+            (std::abs(x - previous.x) > 0.5f || std::abs(y - previous.y) > 0.5f ||
+             std::abs(width - previous.width) > 0.5f || std::abs(height - previous.height) > 0.5f ||
+             screenWidth != previous.screenWidth || screenHeight != previous.screenHeight || scale != previous.scale);
+    }
+};
+
 struct Config {
     int shape = 0, size = 20, width = 2, gap = 5;
     int outline = 0, alpha = 255, dot = 0;
     int x = 0, y = 0;
     unsigned rgb = 0x00FF00;
     bool visible = true;
-    int fovPreset = 0; // 0 = manual, 1 = Red Wolf, 2 = Shepherd.
+    int fovPreset = 0; // 0 = manual, 1 = Red Wolf, 2 = Shepherd, 3 = Uluru hip fire.
     int referenceFov = 0, gameFov = 0; // Zero means the camera FOV is unknown.
     int referenceHeight = 1080;
     bool showUltimate = true;
@@ -23,18 +37,30 @@ inline int stockOffsetY(int height, int fraction) {
     return static_cast<int>(std::int64_t(height) * fraction / 10000) - height / 2;
 }
 
+inline int presetOffsetY(int preset, int height) {
+    // Uluru: stamina bar around 91.5% of the screen height in the 250 m example (BV1nDARzmEAr, 00:46–00:52).
+    const int fraction = preset == 1 ? 8935 : preset == 2 ? 7898 : 9150;
+    return stockOffsetY(height, fraction);
+}
+
 inline Config defaults(int index, int screenHeight = 1080) {
     Config c;
     c.dot = 1;
-    if (index == 1 || index == 2) {
+    if (index >= 1 && index <= 3) {
         c.shape = 3;
         c.size = c.gap = c.dot = 0;
         c.rgb = 0xFF0000;
         const int height = screenHeight > 0 ? screenHeight : 1080;
         c.fovPreset = index;
         c.referenceHeight = height;
-        c.referenceFov = index == 2 ? 90 : 0; // The Shepherd reference is a user estimate.
-        c.y = stockOffsetY(height, index == 1 ? 8935 : 7898);
+        c.referenceFov = index == 1 ? 0 : 90; // Shepherd is estimated. Uluru follows the video's opening setting.
+        c.y = presetOffsetY(index, height);
+        if (index == 3) {
+            c.shape = 1;
+            c.size = 5;
+            c.outline = 1;
+            c.rgb = 0xFFAD42;
+        }
     }
     return c;
 }
@@ -46,15 +72,14 @@ inline double wolfFormula(double fov, int height, int width) {
 }
 
 inline int effectiveY(Config const& c, int currentHeight, int currentWidth = 0) {
-    if ((c.fovPreset != 1 && c.fovPreset != 2) || c.referenceHeight <= 0 || currentHeight <= 0) return c.y;
-    const int fraction = c.fovPreset == 1 ? 8935 : 7898;
-    const int stock = stockOffsetY(c.referenceHeight, fraction);
+    if (c.fovPreset < 1 || c.fovPreset > 3 || c.referenceHeight <= 0 || currentHeight <= 0) return c.y;
+    const int stock = presetOffsetY(c.fovPreset, c.referenceHeight);
     const double displayScale = double(currentHeight) / c.referenceHeight;
-    double offset = c.y == stock ? stockOffsetY(currentHeight, fraction) : c.y * displayScale;
+    double offset = c.y == stock ? presetOffsetY(c.fovPreset, currentHeight) : c.y * displayScale;
     const bool hasGameFov = c.gameFov >= 1 && c.gameFov <= 179;
     if (c.fovPreset == 1 && hasGameFov) {
         offset = wolfFormula(c.gameFov, currentHeight, currentWidth) + (c.y - stock) * displayScale;
-    } else if (c.fovPreset == 2 && hasGameFov && c.referenceFov >= 1 && c.referenceFov <= 179) {
+    } else if (c.fovPreset != 1 && hasGameFov && c.referenceFov >= 1 && c.referenceFov <= 179) {
         constexpr double halfRadiansPerDegree = 0.008726646259971648;
         offset *= std::tan(c.referenceFov * halfRadiansPerDegree) /
                   std::tan(c.gameFov * halfRadiansPerDegree);

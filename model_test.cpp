@@ -3,6 +3,24 @@
 #include <set>
 
 int main() {
+    const HostPlacement centered{800, 120, 256, 800, 1920, 1080, 1.0};
+    auto actual = centered;
+    assert(!actual.movedFrom(centered));
+    actual.x -= 90; // Alt+Tab moved the host without resizing the widget.
+    assert(actual.movedFrom(centered));
+    assert(!actual.movedFrom(actual)); // Repeated notifications after Game Bar clamps a requested position.
+    actual = centered;
+    actual.height = 160;
+    assert(actual.movedFrom(centered));
+    actual.height = 0;
+    assert(!actual.movedFrom(centered)); // Transient hidden bounds.
+    actual = centered;
+    actual.screenHeight = 1440;
+    assert(actual.movedFrom(centered));
+    actual = centered;
+    actual.scale = 1.25;
+    assert(actual.movedFrom(centered));
+
     Config saved = defaults(2,1440);
     saved.gameFov = 110;
     saved.x = -7;
@@ -83,6 +101,19 @@ int main() {
     assert(effectiveY(wolf, 1440) == 440);
     wolf.gameFov = 0;
     assert(effectiveY(wolf, 1080) == 430);
+    auto uluru = defaults(3);
+    assert(uluru.fovPreset == 3 && uluru.referenceFov == 90 && !showUltimateMark(uluru));
+    assert(uluru.shape == 1 && uluru.rgb == 0xFFAD42);
+    assert(uluru.x == 0 && effectiveY(uluru,360,640) == 149 && effectiveY(uluru,1080,1920) == 448);
+    uluru.gameFov = 90;
+    assert(effectiveY(uluru,1080) == 448);
+    uluru.gameFov = 120;
+    assert(effectiveY(uluru,1080) == 259);
+    uluru.y += 10;
+    assert(parseConfig(serializeConfig(uluru), loaded) && loaded.fovPreset == 3);
+    assert(effectiveY(loaded,1080) == 264 && !showUltimateMark(loaded));
+    uluru.fovPreset = 4;
+    assert(!parseConfig(serializeConfig(uluru), loaded));
     Config shepherd = defaults(2);
     assert(shepherd.referenceFov == 90 && !shepherd.gameFov && effectiveY(shepherd,1080)==312);
     shepherd.gameFov = 60;

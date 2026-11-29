@@ -17,10 +17,12 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <mutex>
 #include <string>
+#include <utility>
 #include <vector>
 #include "settings.h"
 
@@ -35,7 +37,7 @@ using winrt::Windows::UI::Core::CoreDispatcher;
 using winrt::Windows::UI::Core::CoreDispatcherPriority;
 using namespace winrt::Microsoft::Gaming::XboxGameBar;
 
-constexpr wchar_t const* builtinNames[]{L"默认方案", L"红狼88米手炮", L"牧羊人70米手雷"};
+constexpr wchar_t const* builtinNames[]{L"默认方案", L"红狼88米手炮", L"牧羊人70米手雷", L"乌鲁鲁巡飞弹250米"};
 
 bool isBuiltin(std::wstring const& name) {
     return std::find(std::begin(builtinNames), std::end(builtinNames), name) != std::end(builtinNames);
@@ -82,7 +84,7 @@ std::map<std::wstring,Config> readPresets() {
     std::map<std::wstring,Config> items;
     auto h = DisplayInformation::GetForCurrentView().ScreenHeightInRawPixels();
     auto values = preferences().Values();
-    for (int i=0; i<3; ++i) {
+    for (int i=0; i<static_cast<int>(std::size(builtinNames)); ++i) {
         Config c = defaults(i, h ? static_cast<int>(h) : 1080);
         Config saved;
         if (i && decode(values.TryLookup(builtinNames[i]), saved) && saved.fovPreset == i) {
@@ -115,11 +117,22 @@ struct Overlay : std::enable_shared_from_this<Overlay> {
     DisplayInformation display = DisplayInformation::GetForCurrentView();
     Config config = currentConfig();
     Foundation::Size lastSize{};
+    HostPlacement centeredAt{};
+    XboxGameBarAppTargetTracker tracker{nullptr};
     bool sizing = false, sizeAgain = false, centerRequested = false;
     XboxGameBarWidget::SettingsClicked_revoker gear;
     XboxGameBarWidget::RequestedOpacityChanged_revoker opacity;
     XboxGameBarWidget::GameBarDisplayModeChanged_revoker mode;
+    XboxGameBarWidget::WindowBoundsChanged_revoker bounds;
+    XboxGameBarWidget::VisibleChanged_revoker visible;
+    XboxGameBarAppTargetTracker::TargetChanged_revoker target;
     DisplayInformation::DpiChanged_revoker dpi;
+
+    HostPlacement hostPlacement() const {
+        const auto b = widget.WindowBounds();
+        return {b.X, b.Y, b.Width, b.Height, static_cast<int>(display.ScreenWidthInRawPixels()),
+            static_cast<int>(display.ScreenHeightInRawPixels()), display.RawPixelsPerViewPixel()};
+    }
 
     void place() {
         const double scale = display.RawPixelsPerViewPixel();
@@ -153,9 +166,10 @@ struct Overlay : std::enable_shared_from_this<Overlay> {
         sizeAgain = true;
         if (sizing) co_return;
         sizing = true;
-        try {
-            while (sizeAgain) {
-                sizeAgain = false;
+        while (sizeAgain) {
+            sizeAgain = false;
+            const bool restore = std::exchange(centerRequested, false);
+            try {
                 const double scale = display.RawPixelsPerViewPixel();
                 const int side = imageSide(config);
                 const int height = display.ScreenHeightInRawPixels(), width = display.ScreenWidthInRawPixels();
@@ -171,20 +185,19 @@ struct Overlay : std::enable_shared_from_this<Overlay> {
                     return static_cast<float>(std::clamp(needed, minimum, std::max(minimum, physical/scale)));
                 };
                 Foundation::Size next{extent(xExtent, 256, width), extent(yExtent, 160, height)};
-                bool resized = next.Width != lastSize.Width || next.Height != lastSize.Height;
+                const bool resized = restore || next.Width != lastSize.Width || next.Height != lastSize.Height;
                 if (resized) {
                     if (co_await widget.TryResizeWindowAsync(next)) lastSize = next;
                     else lastSize = {};
-                }
-                if (resized || centerRequested) {
-                    centerRequested = false;
                     co_await widget.CenterWindowAsync();
+                    centeredAt = hostPlacement(); // Record the actual position, including host-imposed limits.
                 }
                 place();
+            } catch (hresult_error const&) {
+                // If a newer restore arrived while this host request failed, consume it on the next pass.
+                lastSize = {};
+                centeredAt = {};
             }
-        } catch (hresult_error const&) {
-            // A dismissed widget can lose its host while a window request is in flight.
-            lastSize = {};
         }
         sizing = false;
     }
@@ -223,7 +236,27 @@ struct Overlay : std::enable_shared_from_this<Overlay> {
             dispatcher.TryRunAsync(CoreDispatcherPriority::Normal, [weak] { if (auto v=weak.lock()) v->theme(); });
         };
         opacity = widget.RequestedOpacityChanged(auto_revoke, sync);
-        mode = widget.GameBarDisplayModeChanged(auto_revoke, sync);
+        auto hostChanged = [weak, dispatcher](bool transition) {
+            dispatcher.TryRunAsync(CoreDispatcherPriority::Normal, [weak, transition] {
+                auto v = weak.lock();
+                if (!v) return;
+                try {
+                    if (transition) v->theme();
+                    if (!v->widget.Visible() || v->widget.GameBarDisplayMode() != XboxGameBarDisplayMode::PinnedOnly)
+                        return;
+                    if (transition || (!v->sizing && v->hostPlacement().movedFrom(v->centeredAt)))
+                        v->sizeAndCenter(true);
+                } catch (hresult_error const&) { /* The host can disappear between notifications. */ }
+            });
+        };
+        auto restore = [hostChanged](auto const&, auto const&) { hostChanged(true); };
+        mode = widget.GameBarDisplayModeChanged(auto_revoke, restore);
+        visible = widget.VisibleChanged(auto_revoke, restore);
+        bounds = widget.WindowBoundsChanged(auto_revoke, [hostChanged](auto const&, auto const&) { hostChanged(false); });
+        try {
+            tracker = XboxGameBarAppTargetTracker(widget);
+            target = tracker.TargetChanged(auto_revoke, restore);
+        } catch (hresult_error const&) { /* Bounds and visibility still cover hosts without target tracking. */ }
         dpi = display.DpiChanged(auto_revoke, [weak](auto const&, auto const&) {
             if (auto v=weak.lock()) v->refresh(true);
         });
@@ -264,7 +297,8 @@ void attachView(XboxGameBarWidgetActivatedEventArgs const& args) {
             auto values = preferences().Values();
             auto profile = encode(c);
             values.Insert(L"Current", profile);
-            if (c.fovPreset == 1 || c.fovPreset == 2) values.Insert(builtinNames[c.fovPreset], profile);
+            if (c.fovPreset > 0 && c.fovPreset < static_cast<int>(std::size(builtinNames)))
+                values.Insert(builtinNames[c.fovPreset], profile);
             refreshOverlays(false);
         }, [] { refreshOverlays(true); }, [](std::wstring const& name, Config const& c) {
             if (name.empty() || name.size()>64 || isBuiltin(name)) throw hresult_invalid_argument();

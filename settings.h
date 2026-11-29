@@ -35,7 +35,7 @@ inline bool parseConfig(std::wstring const& text, Config& result) {
     if (!s.eof() || !between(c.shape,0,6) || !between(c.size,0,50) || !between(c.width,1,5) ||
         !between(c.gap,0,15) || !between(c.outline,0,3) || !between(c.alpha,0,255) ||
         !between(c.dot,0,2) || !between(c.x,-8192,8192) || !between(c.y,-8192,8192) ||
-        c.rgb > 0xffffff || !between(visible,0,1) || !between(c.fovPreset,0,2) ||
+        c.rgb > 0xffffff || !between(visible,0,1) || !between(c.fovPreset,0,3) ||
         !between(c.referenceFov,0,179) || !between(c.gameFov,0,179) || !between(c.referenceHeight,1,65536) ||
         !(c.ultimateFov == 0 || (c.ultimateFov >= 1 && c.ultimateFov <= 179)) ||
         !between(c.ultimateTrim,-8192,8192)) return false;

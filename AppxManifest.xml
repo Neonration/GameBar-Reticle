@@ -3,7 +3,7 @@
          xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
          xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
          IgnorableNamespaces="uap uap3">
-  <Identity Name="Local.ReticleGameBar.Test" Publisher="CN=Reticle Game Bar Local, OID.2.25.311729368913984317654407730594956997722=1" Version="1.2.0.0" ProcessorArchitecture="x64" />
+  <Identity Name="Local.ReticleGameBar.Test" Publisher="CN=Reticle Game Bar Local, OID.2.25.311729368913984317654407730594956997722=1" Version="1.2.1.0" ProcessorArchitecture="x64" />
   <Properties>
     <DisplayName>准心工具</DisplayName>
     <PublisherDisplayName>Reticle Game Bar Local</PublisherDisplayName>
