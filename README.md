@@ -7,3 +7,5 @@
 解压后双击 Install.cmd。安装完成后按 Win + G，从小组件菜单打开「准心工具」并点击图钉固定。
 
 [使用说明与 FOV 校准](使用说明.md) · [源码构建](BUILD.md)
+
+项目源码使用 [MIT 许可证](LICENSE)。安装包中的 Microsoft Game Bar SDK 使用随包附带的微软许可。
